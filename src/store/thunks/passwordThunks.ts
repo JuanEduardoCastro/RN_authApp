@@ -77,14 +77,9 @@ export const resetPassword = createAsyncThunk(
       const response = await api.post('/users/reset-password', data);
       if (response.status === 200) {
         await resetPasswordRateLimiter.recordSuccessfulAttempt();
-        console.log('****------->', response.data);
         return { success: true, error: null };
-      } else if (response.status === 204) {
-        return rejectWithValue({
-          messageType: 'warning',
-          notificationMessage: t('warning-email-not-registered'),
-        });
       }
+
       return rejectWithValue({
         messageType: 'error',
         notificationMessage: t('error-unknown'),
@@ -129,6 +124,12 @@ export const updatePassword = createAsyncThunk(
       __DEV__ && console.log('XX -> passwordThunks.ts:135 -> error :', error);
 
       const parsedError = parseApiError(error, t, 'error-password-update');
+      if (parsedError.statusCode === 401 || parsedError.statusCode === 403) {
+        return rejectWithValue({
+          messageType: 'error',
+          notificationMessage: t('error-link-expired'),
+        });
+      }
       return rejectWithValue({
         messageType: 'error',
         notificationMessage: parsedError.message,

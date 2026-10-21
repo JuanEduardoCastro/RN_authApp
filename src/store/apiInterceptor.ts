@@ -1,4 +1,4 @@
-import axios, { AxiosError } from 'axios';
+import { AxiosError } from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
 import { setCredentials, setResetCredentials } from '@store/authSlice';
@@ -9,11 +9,11 @@ import {
   KeychainService,
   secureDelete,
   secureGetStorage,
-  secureSetStorage,
 } from '@utils/secureStorage';
 
-import api, { HOST } from './apiService';
+import api from './apiService';
 import { AppStore } from './store';
+import { requestTokenRefresh } from './tokenRefresh';
 import { RetryableAxiosRequestConfig } from './types';
 
 let refreshTokenPromise: Promise<string> | null = null;
@@ -35,27 +35,9 @@ export const refreshAccessToken = async (store: AppStore): Promise<string> => {
         throw new Error('No refresh token available');
       }
 
-      const validateToken = await axios.post(
-        `${HOST}/users/token/refresh`,
-        {},
-        {
-          headers: { Authorization: `Bearer ${credentials.data.password}` },
-        },
+      const { accessToken, user } = await requestTokenRefresh(
+        credentials.data.password,
       );
-
-      const { accessToken, user, refreshToken } = validateToken.data.data;
-
-      if (refreshToken) {
-        const saveCredentials = await secureSetStorage(
-          'refreshToken',
-          refreshToken,
-          KeychainService.REFRESH_TOKEN,
-        );
-
-        if (!saveCredentials.success) {
-          __DEV__ && console.warn('Failed to save new refresh token');
-        }
-      }
 
       store.dispatch(setCredentials({ token: accessToken, user }));
       return accessToken;
@@ -71,6 +53,18 @@ export const refreshAccessToken = async (store: AppStore): Promise<string> => {
     }
   })();
   return refreshTokenPromise;
+};
+
+const isNoRefreshEndpoint = (url?: string): boolean => {
+  return (
+    !!url &&
+    (url.includes('/login') ||
+      url.includes('-login') ||
+      url.includes('/logout') ||
+      url.includes('/token/refresh') ||
+      url.includes('/create') ||
+      url.endsWith('/password'))
+  );
 };
 
 export const setupInterceptors = (store: AppStore) => {
@@ -146,6 +140,7 @@ export const setupInterceptors = (store: AppStore) => {
       if (
         error.response?.status === 401 &&
         originalRequest &&
+        !isNoRefreshEndpoint(originalRequest.url) &&
         !(originalRequest as RetryableAxiosRequestConfig)._retry
       ) {
         (originalRequest as RetryableAxiosRequestConfig)._retry = true;

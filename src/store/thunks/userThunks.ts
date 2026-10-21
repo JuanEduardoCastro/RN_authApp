@@ -43,6 +43,14 @@ export const createUser = createAsyncThunk(
     } catch (error: any) {
       __DEV__ && console.log('XX -> userThunks.ts:36 -> error :', error);
       const parsedError = parseApiError(error, t, 'error-email-check');
+
+      if (parsedError.statusCode === 401 || parsedError.statusCode === 403) {
+        return rejectWithValue({
+          messageType: 'error',
+          notificationMessage: t('error-link-expired'),
+        });
+      }
+
       return rejectWithValue({
         messageType: 'error',
         notificationMessage: parsedError.message,

@@ -7,15 +7,13 @@
 import { useTranslation } from 'react-i18next';
 import { NavigationProp, useNavigation } from '@react-navigation/native';
 
-import { userAuth } from '@store/authSlice';
-import { useAppDispatch, useAppSelector } from '@store/hooks';
+import { useAppDispatch } from '@store/hooks';
 import { logoutUser } from '@store/thunks';
 import { LogoutUserPayload } from '@store/types';
 
 import { RootStackParamList } from '@navigation/types';
 
 const useLogoutUser = () => {
-  const { user } = useAppSelector(userAuth);
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
@@ -23,7 +21,7 @@ const useLogoutUser = () => {
   const handleLogout = async () => {
     try {
       const res = await dispatch(
-        logoutUser({ email: user?.email, t } as LogoutUserPayload),
+        logoutUser({ t } as LogoutUserPayload),
       ).unwrap();
 
       if (res?.success) {

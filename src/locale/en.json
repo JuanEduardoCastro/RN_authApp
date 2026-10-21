@@ -76,7 +76,6 @@
   "error-invalid-token": "Invalid link. Please try again.",
   "warning-two-passwords": "The two passwords must be the same.",
   "warning-email-in-use": "This email is already in use.\nPlease try another one.",
-  "warning-email-not-registered": "This email is not registered.",
 
   "error": "Error",
   "error-mail-app": "Could not open mail app.",
@@ -91,6 +90,7 @@
   "error-new-password": "New password creation failed.",
   "error-password-reset": "Password reset failed.",
   "error-password-update": "Password update failed.",
+  "error-link-expired": "This link has expired or was already used.\nPlease request a new one.",
   "error-update": "Update failed.",
   "error-error": "An error occurred",
   "error-logout": "Logout failed.",

@@ -4,8 +4,9 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'axios';
 
-import api, { HOST } from '@store/apiService';
+import api from '@store/apiService';
 import { RootState } from '@store/store';
+import { requestTokenRefresh } from '@store/tokenRefresh';
 import {
   LoginUserPayload,
   LogoutUserPayload,
@@ -19,50 +20,36 @@ import { loginRateLimiter } from '@utils/persistentRateLimiter';
 import {
   KeychainService,
   secureDelete,
+  secureGetStorage,
   secureSetStorage,
 } from '@utils/secureStorage';
 
 export const validateRefreshToken = createAsyncThunk(
   'users/token/refresh',
   async (data: ValidateRefreshTokenPayload, { rejectWithValue }) => {
-    const { t } = data;
+    const { t, token } = data;
 
-    try {
-      const response = await axios.post(
-        `${HOST}/users/token/refresh`,
-        {},
-        {
-          headers: { Authorization: `Bearer ${data.token}` },
-        },
-      );
-      if (response.status === 200) {
-        const { accessToken, refreshToken, user } = response.data.data;
-        if (refreshToken) {
-          await secureSetStorage(
-            'refreshToken',
-            refreshToken,
-            KeychainService.REFRESH_TOKEN,
-          );
-        }
-
-        await registerFCMToken(accessToken);
-
-        return {
-          success: true,
-          user,
-          token: accessToken,
-          messageType: 'success',
-          notificationMessage: user.firstName
-            ? `${t('success-welcome-back')}${
-                response.data.data.user.firstName
-              }!`
-            : t('success-welcome'),
-        };
-      }
+    if (!token || token === 'null') {
       return rejectWithValue({
         messageType: 'error',
-        notificationMessage: t('error-unknown'),
+        notificationMessage: t('error-session-val'),
       });
+    }
+
+    try {
+      const { accessToken, user } = await requestTokenRefresh(token);
+
+      await registerFCMToken(accessToken);
+
+      return {
+        success: true,
+        user,
+        token: accessToken,
+        messageType: 'success',
+        notificationMessage: user.firstName
+          ? `${t('success-welcome-back')}${user.firstName}!`
+          : t('success-welcome'),
+      };
     } catch (error: any) {
       __DEV__ && console.log('XX -> authThunks.ts:50 -> error :', error);
       const parsedError = parseApiError(error, t, 'error-session-val');
@@ -205,8 +192,9 @@ export const loginUser = createAsyncThunk(
 export const logoutUser = createAsyncThunk(
   'users/logout',
   async (data: LogoutUserPayload, { getState, rejectWithValue }) => {
-    const { t, email } = data;
+    const { t } = data;
     const { auth } = getState() as RootState;
+
     try {
       const deviceId = await DeviceInfo.getUniqueId();
 
@@ -223,11 +211,14 @@ export const logoutUser = createAsyncThunk(
         // non-critical — proceed with logout regardless
       }
 
+      const storedToken = await secureGetStorage(KeychainService.REFRESH_TOKEN);
+      const refreshToken = storedToken.data?.password;
+
       const response = await api.post(
         '/users/logout',
-        { email: email },
+        {},
         {
-          headers: { Authorization: `Bearer ${auth.token}` },
+          headers: { Authorization: `Bearer ${refreshToken}` },
         },
       );
 
@@ -255,6 +246,10 @@ export const logoutUser = createAsyncThunk(
         messageType: 'error',
         notificationMessage: parsedError.message,
       });
+    } finally {
+      await secureDelete(KeychainService.REFRESH_TOKEN);
+      await secureDelete(KeychainService.REMEMBER_ME);
+      await disableBiometricLogin();
     }
   },
 );

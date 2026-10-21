@@ -76,7 +76,6 @@
   "error-invalid-token": "Enlace invalido.\nPor favor, inténtalo de nuevo.",
   "warning-two-passwords": "Las contraseñas deben ser iguales.",
   "warning-email-in-use": "Este email ya está en uso.\nPor favor, prueba con otro.",
-  "warning-email-not-registered": "Este email no está registrado.",
 
   "error": "Error",
   "error-mail-app": "No se pudo abrir la aplicación de email.",
@@ -91,6 +90,7 @@
   "error-new-password": "Error al crear la nueva contraseña.",
   "error-password-reset": "Error al restablecer la contraseña.",
   "error-password-update": "Error al actualizar la contraseña.",
+  "error-link-expired": "Este enlace expiró o ya fue usado.\nPor favor, solicita uno nuevo.",
   "error-update": "Error en la actualización.",
   "error-error": "Ocurrió un error",
   "error-logout": "Error al cerrar sesión.",

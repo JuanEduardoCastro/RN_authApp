@@ -179,8 +179,9 @@ sequenceDiagram
     Note over Splash,Nav: Token refresh at runtime
     API-->>Splash: 401 Unauthorized
     Splash->>KC: get REFRESH_TOKEN
-    Splash->>API: POST /token/refresh
+    Splash->>API: POST /token/refresh (requestTokenRefresh — single in-flight call)
     alt Refresh OK
+        API-->>KC: save rotated REFRESH_TOKEN
         API-->>Store: setCredentials new token
         Splash->>API: retry original request
     else Refresh failed
@@ -189,6 +190,15 @@ sequenceDiagram
         Store-->>Nav: isAuthorized=false — WelcomeScreen
     end
 ```
+
+### Session security model
+
+- **Rotation with theft detection.** Every refresh returns a new refresh token, and the old one is marked as used. If a used token is presented again more than 30 seconds later, the backend assumes it was copied and revokes that whole login session (its *family*). For this reason the app makes every refresh call through one function, `requestTokenRefresh()` in `src/store/tokenRefresh.ts`, which keeps at most one call in flight.
+- **Hashed at rest.** The backend stores only a SHA-256 hash of each refresh token, never the token itself.
+- **Per-device logout.** `logoutUser` sends the device's own refresh token (`POST /users/logout`), so only that device's session ends. Keychain and biometrics are cleared even if the request fails.
+- **Max two sessions per user.** A third login evicts the oldest session.
+- **Scoped JWTs.** Access, refresh and email tokens are HS256 JWTs with their own issuer and audience, so one kind can't be used in place of another.
+- **Release builds are HTTPS-only on both platforms.** Android uses `network_security_config.xml`, iOS uses ATS, and both pin the API's certificate keys (SSL pinning).
 
 ---
 
@@ -247,6 +257,10 @@ flowchart TD
 | No default `Authorization` header on Axios | Every authenticated thunk passes it manually |
 | `BIOMETRIC_DECLINED` never cleared on logout | Excluded from `logoutUser` cleanup — respects permanent opt-out |
 | 401 refresh calls deduplicated | `refreshTokenPromise` singleton in `apiInterceptor.ts` |
+| One refresh call path, rotated token always saved | `requestTokenRefresh()` in `tokenRefresh.ts` — used by the interceptor and `validateRefreshToken` |
+| Logout uses the refresh token, cleanup always runs | `logoutUser` sends the stored refresh token; Keychain cleared in `finally` |
+| No refresh-and-retry on auth endpoints | `isNoRefreshEndpoint()` in `apiInterceptor.ts` response interceptor |
+| No cleartext HTTP in release builds | `network_security_config.xml` (Android, debug-only exceptions) · ATS (iOS) |
 | Biometric opt-in shown only after `HomeScreen` mounts | `pendingBiometricOffer` Redux flag — set on login, consumed in `HomeScreen` |
 | Token refresh skipped for public endpoints | `skipValidation` list in request interceptor |
 | All `console.log` wrapped in `__DEV__ &&` | Never leave bare logs in production |

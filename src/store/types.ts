@@ -60,7 +60,6 @@ export interface LoginUserPayload {
 
 export interface LogoutUserPayload {
   t: TFunction;
-  email: string;
 }
 
 export interface CreateUserPayload {

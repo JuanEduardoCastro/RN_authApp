@@ -6,6 +6,9 @@ import api from '@store/apiService';
 import authReducer from '@store/authSlice';
 import { loginUser, logoutUser, validateRefreshToken } from '@store/thunks';
 
+import { disableBiometricLogin } from '@utils/biometricAuth';
+import { secureDelete, secureGetStorage } from '@utils/secureStorage';
+
 // Mock the API instance — responses are controlled per test
 jest.mock('axios');
 jest.mock('@store/apiService', () => ({
@@ -127,11 +130,10 @@ describe('loginUser', () => {
 });
 
 describe('logoutUser', () => {
-  it('resets auth state on successful logout', async () => {
-    mockApi.post.mockResolvedValueOnce({ status: 200 });
-    mockApi.delete.mockResolvedValueOnce({ status: 200 });
+  const mockSecureGetStorage = secureGetStorage as jest.Mock;
 
-    const store = configureStore({
+  const makeLoggedInStore = () =>
+    configureStore({
       reducer: { auth: authReducer },
       preloadedState: {
         auth: {
@@ -145,11 +147,61 @@ describe('logoutUser', () => {
         },
       },
     });
-    await store.dispatch(logoutUser({ t, email: 'test@test.com' }) as any);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSecureGetStorage.mockResolvedValue({
+      success: true,
+      data: { username: 'refreshToken', password: 'stored-refresh-token' },
+    });
+  });
+
+  it('resets auth state on successful logout', async () => {
+    mockApi.post.mockResolvedValueOnce({ status: 200 });
+    mockApi.delete.mockResolvedValueOnce({ status: 200 });
+
+    const store = makeLoggedInStore();
+    const result = await store.dispatch(logoutUser({ t }) as any);
     const { isAuthorized, token } = store.getState().auth;
 
+    expect(result.type).toBe('users/logout/fulfilled');
     expect(isAuthorized).toBe(false);
     expect(token).toBeNull();
+  });
+
+  it('authenticates /users/logout with the refresh token from Keychain, not the access token', async () => {
+    mockApi.post.mockResolvedValueOnce({ status: 200 });
+    mockApi.delete.mockResolvedValueOnce({ status: 200 });
+
+    const store = makeLoggedInStore();
+    await store.dispatch(logoutUser({ t }) as any);
+
+    expect(mockSecureGetStorage).toHaveBeenCalledWith('refreshToken');
+    expect(mockApi.post).toHaveBeenCalledWith(
+      '/users/logout',
+      {},
+      { headers: { Authorization: 'Bearer stored-refresh-token' } },
+    );
+
+    expect(mockApi.post).not.toHaveBeenCalledWith(
+      '/users/logout',
+      expect.anything(),
+      { headers: { Authorization: 'Bearer access123' } },
+    );
+  });
+
+  it('clears Keychain and biometrics even when the server call fails', async () => {
+    mockApi.post.mockRejectedValueOnce(new Error('Network Error'));
+    mockApi.delete.mockResolvedValueOnce({ status: 200 });
+
+    const store = makeLoggedInStore();
+    const result = await store.dispatch(logoutUser({ t }) as any);
+
+    expect(result.type).toBe('users/logout/rejected');
+    expect(secureDelete).toHaveBeenCalledWith('refreshToken');
+    expect(secureDelete).toHaveBeenCalledWith('rememberMe');
+    expect(disableBiometricLogin).toHaveBeenCalled();
+    expect(store.getState().auth.isAuthorized).toBe(false);
   });
 });
 
