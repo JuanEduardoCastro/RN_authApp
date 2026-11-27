@@ -1,7 +1,7 @@
 {
   "name": "auth.jc",
-  "version": "1.2.2",
-  "build": 68,
+  "version": "1.2.3",
+  "build": 69,
   "private": true,
   "scripts": {
     "android": "react-native run-android",
